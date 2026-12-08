@@ -59,7 +59,6 @@ public class Day7 extends Day {
 			timelines[col] = line[col] == 'S' ? 1L : 0L;
 		}
 
-		int splits = 0;
 		do {
 			line = grid[row++];
 			for (int col = 0; col < line.length; col++) {
@@ -67,7 +66,6 @@ public class Day7 extends Day {
 					timelines[col - 1] += timelines[col];
 					timelines[col + 1] += timelines[col];
 					timelines[col] = 0L;
-					splits++;
 				}
 			}
 		} while (row < grid.length);

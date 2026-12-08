@@ -40,4 +40,15 @@ public class MathUtils {
 		final long pow = (long) Math.pow(10, numDigits - position);
 		return new long[] { l / pow, l % pow };
 	}
+
+	/**
+	 * Computes the n-th triangular number n * (n + 1) / 2.
+	 */
+	public static long triangular(long n) {
+		if (n <= 0) {
+			return 0;
+		}
+		// Divide the even factor before multiplying to avoid intermediate long overflow
+		return (n & 1L) == 0 ? (n / 2) * (n + 1) : n * ((n + 1) / 2);
+	}
 }

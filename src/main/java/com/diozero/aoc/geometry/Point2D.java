@@ -110,8 +110,7 @@ public record Point2D(int x, int y) {
 
 	public Point2D translate(List<Point2D> deltas) {
 		/*
-		 * This would be more efficient for large delta sets as it avoids instantiating a lot of
-		 * Point2D instances:
+		 * This would be more efficient for large delta sets as it avoids instantiating Point2D instances:
 		 *
 		 * return new MutablePoint2D(x, x).translate(deltas).toPoint2D();
 		 */
@@ -120,6 +119,10 @@ public record Point2D(int x, int y) {
 
 	public Point2D scale(int amount) {
 		return new Point2D(x * amount, y * amount);
+	}
+
+	public Point2D divide(int i) {
+		return new Point2D(x / i, y / i);
 	}
 
 	public MutablePoint2D mutable() {
@@ -165,6 +168,14 @@ public record Point2D(int x, int y) {
 	@Override
 	public String toString() {
 		return "(" + x + "," + y + ")";
+	}
+
+	public String toString(boolean brackets) {
+		final String s = toString();
+		if (brackets) {
+			return s;
+		}
+		return s.substring(1, s.length() - 1);
 	}
 
 	public Point2D wrap(int width, int height) {

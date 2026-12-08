@@ -4,7 +4,6 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Set;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 import com.diozero.aoc.Day;
 import com.diozero.aoc.geometry.CompassDirection;
@@ -25,46 +24,34 @@ public class Day4 extends Day {
 	public String part1(final Path input) throws IOException {
 		final PrintRoom print_room = new PrintRoom(TextParser.loadPoints(input, '@'));
 
-		return Long.toString(print_room.stream().filter(print_room::isAccessible).count());
+		return Long.toString(print_room.paperCoords.stream().filter(print_room::isAccessible).count());
 	}
 
 	@Override
 	public String part2(final Path input) throws IOException {
 		final PrintRoom print_room = new PrintRoom(TextParser.loadPoints(input, '@'));
-		final int num_rolls_of_paper = print_room.count();
+		final int start_count = print_room.paperCoords.size();
 
 		while (true) {
-			final Set<Point2D> accessible_rolls_of_paper = print_room.stream().filter(print_room::isAccessible)
-					.collect(Collectors.toSet());
+			final Set<Point2D> accessible_rolls_of_paper = print_room.paperCoords.stream()
+					.filter(print_room::isAccessible).collect(Collectors.toSet());
 			if (accessible_rolls_of_paper.isEmpty()) {
 				break;
 			}
-			print_room.removeAll(accessible_rolls_of_paper);
+			print_room.paperCoords.removeAll(accessible_rolls_of_paper);
 		}
 
-		return Integer.toString(num_rolls_of_paper - print_room.count());
+		return Integer.toString(start_count - print_room.paperCoords.size());
 	}
 
-	private static record PrintRoom(Set<Point2D> rollOfPaperCoords) {
+	private static record PrintRoom(Set<Point2D> paperCoords) {
 		public boolean isAccessible(Point2D p) {
 			/*
 			 * The forklifts can only access a roll of paper if there are fewer than four rolls of
 			 * paper in the eight adjacent positions.
 			 */
-			return rollOfPaperCoords.contains(p)
-					&& CompassDirection.stream().map(p::move).filter(rollOfPaperCoords::contains).count() < 4;
-		}
-
-		public int count() {
-			return rollOfPaperCoords.size();
-		}
-
-		public void removeAll(Set<Point2D> coords) {
-			rollOfPaperCoords.removeAll(coords);
-		}
-
-		public Stream<Point2D> stream() {
-			return rollOfPaperCoords.stream();
+			return paperCoords.contains(p)
+					&& CompassDirection.stream().map(p::move).filter(paperCoords::contains).count() < 4;
 		}
 	}
 }

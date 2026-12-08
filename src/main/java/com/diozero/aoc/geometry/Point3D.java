@@ -1,8 +1,5 @@
 package com.diozero.aoc.geometry;
 
-import java.util.ArrayList;
-import java.util.List;
-
 public record Point3D(int x, int y, int z) {
 	public enum Axis {
 		X, Y, Z;
@@ -18,22 +15,6 @@ public record Point3D(int x, int y, int z) {
 		for (int amount = 0; amount < COS_VALUES.length; amount++) {
 			COS_VALUES[amount] = (int) Math.round(Math.cos(Math.PI / 2 * amount));
 			SIN_VALUES[amount] = (int) Math.round(Math.sin(Math.PI / 2 * amount));
-		}
-	}
-
-	private static final List<Point3D> ADJACENT_DELTAS;
-	static {
-		ADJACENT_DELTAS = new ArrayList<>();
-
-		for (int z = -1; z <= 1; z++) {
-			for (int y = -1; y <= 1; y++) {
-				for (int x = -1; x <= 1; x++) {
-					if (x == 0 && y == 0 && z == 0) {
-						continue;
-					}
-					ADJACENT_DELTAS.add(new Point3D(x, y, z));
-				}
-			}
 		}
 	}
 
@@ -86,7 +67,8 @@ public record Point3D(int x, int y, int z) {
 	}
 
 	public boolean isAdjacentTo(Point3D other) {
-		return ADJACENT_DELTAS.contains(delta(other));
+		return !equals(other) && Math.abs(other.x - x) <= 1 && Math.abs(other.y - y) <= 1
+				&& Math.abs(other.z - z) <= 1;
 	}
 
 	public Point3D rotate90(Axis axis) {

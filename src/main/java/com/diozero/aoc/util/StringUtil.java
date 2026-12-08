@@ -6,13 +6,15 @@ import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 public class StringUtil {
 	private StringUtil() {
 	}
 
 	public static String sortCharactersInString(final String s) {
-		return s.chars().sorted().collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append)
+		return s.chars().sorted()
+				.collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append)
 				.toString();
 	}
 
@@ -25,8 +27,12 @@ public class StringUtil {
 		return (int) string.chars().filter(c -> c == ch).count();
 	}
 
+	public static Stream<Character> characterStream(String s) {
+		return s.chars().mapToObj(ch -> Character.valueOf((char) ch));
+	}
+
 	public static Set<Character> toCharSet(String s) {
-		return s.chars().mapToObj(ch -> Character.valueOf((char) ch)).collect(Collectors.toSet());
+		return characterStream(s).collect(Collectors.toSet());
 	}
 
 	public static List<String> split(String s, int length) {
@@ -52,7 +58,8 @@ public class StringUtil {
 	}
 
 	public static String repeat(char ch, int count) {
-		return IntStream.range(0, count).mapToObj(_ -> Character.toString(ch)).collect(Collectors.joining());
+		return IntStream.range(0, count).mapToObj(_ -> Character.toString(ch))
+				.collect(Collectors.joining());
 	}
 
 	public static String reverse(String s) {

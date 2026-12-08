@@ -48,4 +48,14 @@ public class MathUtilsTest {
 		Assertions.assertArrayEquals(new long[] { 1, 234 }, MathUtils.split(1234, 1));
 		Assertions.assertArrayEquals(new long[] { 12, 34 }, MathUtils.split(1234));
 	}
+
+	@Test
+	public void testTriangular() {
+		Assertions.assertEquals(0L, MathUtils.triangular(0L));
+		Assertions.assertEquals(1L, MathUtils.triangular(1L));
+		Assertions.assertEquals(3L, MathUtils.triangular(2L));
+		Assertions.assertEquals(6L, MathUtils.triangular(3L));
+		Assertions.assertEquals(55L, MathUtils.triangular(10L));
+		Assertions.assertEquals(9_223_372_034_707_292_160L, MathUtils.triangular(4_294_967_295L));
+	}
 }

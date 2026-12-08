@@ -2,22 +2,12 @@ package com.diozero.aoc.y2019;
 
 import java.io.IOException;
 import java.nio.file.Path;
-import java.util.Map;
+import java.util.ArrayDeque;
+import java.util.Arrays;
 import java.util.OptionalLong;
 import java.util.Queue;
-import java.util.concurrent.ConcurrentLinkedQueue;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.ScheduledFuture;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicLong;
-import java.util.function.Function;
 import java.util.function.LongConsumer;
 import java.util.function.LongSupplier;
-import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import org.tinylog.Logger;
@@ -27,6 +17,9 @@ import com.diozero.aoc.util.TextParser;
 import com.diozero.aoc.y2019.util.IntcodeVirtualMachine;
 
 public class Day23 extends Day {
+	private static final int NUM_COMPUTERS = 50;
+	private static final int NAT_ADDRESS = 255;
+
 	public static void main(String[] args) {
 		new Day23().run();
 	}
@@ -37,223 +30,209 @@ public class Day23 extends Day {
 	}
 
 	@Override
-	public String part1(Path input) throws IOException {
-		final Network network = new Network(true, 50, TextParser.loadFirstLineAsCsvLongArray(input));
-		network.start();
-
-		try {
-			network.awaitCompletion();
-			network.shutdown();
-		} catch (InterruptedException e) {
-			Logger.error(e, "Error: {}", e);
-		}
-
-		return Long.toString(network.nat.lastPacket.y());
+	public String part1(final Path input) throws IOException {
+		return Long.toString(runNetwork(input, true));
 	}
 
 	@Override
-	public String part2(Path input) throws IOException {
-		final Network network = new Network(false, 50, TextParser.loadFirstLineAsCsvLongArray(input));
-		network.start();
-
-		try {
-			network.awaitCompletion();
-			network.shutdown();
-		} catch (InterruptedException e) {
-			Logger.error(e, "Error: {}", e);
-		}
-
-		// return Long.toString(network.nat.previousY.getAsLong());
-		return network.nat.completionValue.toString();
+	public String part2(final Path input) throws IOException {
+		return Long.toString(runNetwork(input, false));
 	}
 
-	private static class Network {
+	private static long runNetwork(final Path input, final boolean haltOnFirstNatPacket) throws IOException {
+		final long[] programData = TextParser.loadFirstLineAsCsvLongArray(input);
+		final Network network = new Network(haltOnFirstNatPacket, NUM_COMPUTERS, programData);
+		return network.run();
+	}
+
+	private static final class Network {
 		private final boolean haltOnFirstNatPacket;
 		private final NAT nat;
-		private final Map<Integer, Computer> computers;
-		private final CountDownLatch completionMonitor;
-		private final ExecutorService executor;
-		private final ScheduledExecutorService scheduler;
-		private ScheduledFuture<?> natFuture;
+		private final Computer[] computers;
+		private boolean completed;
 
-		public Network(boolean haltOnFirstNatPacket, int numComputers, long[] programData) {
+		Network(final boolean haltOnFirstNatPacket, final int numComputers, final long[] programData) {
 			this.haltOnFirstNatPacket = haltOnFirstNatPacket;
-			nat = new NAT(this);
-			computers = IntStream.range(0, numComputers).mapToObj(i -> new Computer(this, i, programData))
-					.collect(Collectors.toMap(c -> Integer.valueOf(c.nic.address), Function.identity()));
-			completionMonitor = new CountDownLatch(1);
-			executor = Executors.newFixedThreadPool(numComputers);
-			scheduler = Executors.newSingleThreadScheduledExecutor();
+			this.nat = new NAT(this);
+			this.computers = IntStream.range(0, numComputers)
+					.mapToObj(addr -> new Computer(this, addr, programData))
+					.toArray(Computer[]::new);
+		}
 
-			if (!haltOnFirstNatPacket) {
-				int nat_poll_duration = 10;
-				// The NAT will check for idle periods every 10 ms
-				natFuture = scheduler.scheduleAtFixedRate(nat, nat_poll_duration, nat_poll_duration,
-						TimeUnit.MILLISECONDS);
+		long run() {
+			// Step all VMs cooperatively on a single thread so idle detection is deterministic and lock-free
+			while (!completed) {
+				boolean anyActivity = false;
+				for (final Computer computer : computers) {
+					computer.stepUntilIdle();
+					if (completed) {
+						break;
+					}
+					anyActivity |= computer.nic.activity;
+				}
+				if (!completed && !anyActivity && allIdle()) {
+					nat.onNetworkIdle();
+				}
 			}
+			return nat.result();
 		}
 
-		public void start() {
-			computers.values().forEach(c -> c.start(executor));
-		}
-
-		public void send(int destAddress, Packet packet) {
-			if (destAddress == 255) {
+		void send(final int destAddress, final Packet packet) {
+			if (destAddress == NAT_ADDRESS) {
 				nat.accept(packet);
 				if (haltOnFirstNatPacket) {
 					Logger.debug("Got termination packet: {}", packet);
-					completed();
+					nat.setResult(packet.y());
+					completed = true;
 				}
 			} else {
-				computers.get(Integer.valueOf(destAddress)).nic.transmit(packet);
+				computers[destAddress].nic.enqueue(packet);
 			}
 		}
 
-		public void completed() {
-			if (natFuture != null) {
-				natFuture.cancel(false);
-				natFuture = null;
-			}
-
-			if (!scheduler.shutdownNow().isEmpty()) {
-				Logger.warn("There were tasks that never started");
-			}
-
-			completionMonitor.countDown();
+		private boolean allIdle() {
+			return Arrays.stream(computers).allMatch(computer -> computer.nic.isIdle());
 		}
 
-		public void awaitCompletion() throws InterruptedException {
-			completionMonitor.await();
-		}
-
-		public void shutdown() throws InterruptedException {
-			computers.values().forEach(Computer::shutdown);
-			executor.shutdown();
-			executor.awaitTermination(1, TimeUnit.SECONDS);
+		void complete(final long result) {
+			nat.setResult(result);
+			completed = true;
 		}
 	}
 
-	private static class NAT implements Runnable {
+	private static final class NAT {
 		private final Network network;
 		private Packet lastPacket;
-		private OptionalLong previousY;
-		private AtomicLong completionValue = new AtomicLong();
+		private OptionalLong previousY = OptionalLong.empty();
+		private long completionValue;
 
-		public NAT(Network network) {
+		NAT(final Network network) {
 			this.network = network;
-			previousY = OptionalLong.empty();
 		}
 
-		public synchronized void accept(Packet packet) {
+		void accept(final Packet packet) {
 			Logger.debug("NAT packet: {}", packet);
 			lastPacket = packet;
 		}
 
-		@Override
-		public synchronized void run() {
+		void onNetworkIdle() {
 			if (lastPacket == null) {
+				throw new IllegalStateException("Network stalled without a NAT packet");
+			}
+			Logger.debug("Network is idle");
+			if (previousY.isPresent() && lastPacket.y() == previousY.getAsLong()) {
+				Logger.debug("Received a NAT packet with the same y twice in a row: {}", lastPacket);
+				network.complete(lastPacket.y());
 				return;
 			}
+			previousY = OptionalLong.of(lastPacket.y());
+			network.send(0, lastPacket);
+			lastPacket = null;
+		}
 
-			// Is the network idle?
-			boolean all_nics_idle = !network.computers.values().parallelStream().anyMatch(c -> !c.nic.idle());
-			if (all_nics_idle) {
-				Logger.debug("Network is idle");
-				network.send(0, lastPacket);
-				if (previousY.isPresent() && lastPacket.y() == previousY.getAsLong()) {
-					completionValue.set(lastPacket.y());
-					Logger.debug("Received a NAT packet with the same y twice in a row: {}", lastPacket);
-					network.completed();
-				}
+		void setResult(final long result) {
+			this.completionValue = result;
+		}
 
-				previousY = OptionalLong.of(lastPacket.y());
-
-				lastPacket = null;
-			}
+		long result() {
+			return completionValue;
 		}
 	}
 
-	private static class Computer {
+	private static final class Computer {
+		private final Network network;
 		private final NIC nic;
 		private final IntcodeVirtualMachine vm;
-		private Future<?> future;
 
-		public Computer(Network network, int address, long[] programData) {
-			nic = new NIC(network, address);
-			vm = IntcodeVirtualMachine.load(programData, nic, nic);
+		Computer(final Network network, final int address, final long[] programData) {
+			this.network = network;
+			this.nic = new NIC(network, address);
+			this.vm = IntcodeVirtualMachine.load(programData, nic, nic);
 		}
 
-		public void start(ExecutorService es) {
-			future = es.submit(vm);
-		}
-
-		public void shutdown() {
-			future.cancel(true);
-			try {
-				vm.awaitTermination();
-			} catch (InterruptedException e) {
-				Logger.error(e, "Error: {}", e);
+		void stepUntilIdle() {
+			nic.resetTurn();
+			while (!nic.yieldedOnEmpty && !network.completed) {
+				vm.processInstruction();
 			}
 		}
 	}
 
-	private static class NIC implements LongSupplier, LongConsumer {
+	private static final class NIC implements LongSupplier, LongConsumer {
 		private final Network network;
 		private final int address;
-		private final Queue<Long> inputBuffer;
-		private final Queue<Packet> outputBuffer;
-		private boolean sentAddress = false;
-		private Packet currentOutputPacket;
+		private final Queue<Packet> rxQueue = new ArrayDeque<>();
+		private boolean sentAddress;
+		private boolean hasPendingY;
+		private long pendingY;
+		private int txStage;
+		private int txDest;
+		private long txX;
+		private boolean yieldedOnEmpty;
+		private boolean activity;
 
-		public NIC(Network network, int address) {
+		NIC(final Network network, final int address) {
 			this.network = network;
 			this.address = address;
-			inputBuffer = new ConcurrentLinkedQueue<>();
-			outputBuffer = new ConcurrentLinkedQueue<>();
 		}
 
-		public void transmit(Packet packet) {
-			outputBuffer.add(packet);
+		void resetTurn() {
+			yieldedOnEmpty = false;
+			activity = false;
 		}
 
-		public boolean idle() {
-			return outputBuffer.isEmpty() && currentOutputPacket == null;
+		void enqueue(final Packet packet) {
+			rxQueue.add(packet);
+		}
+
+		boolean isIdle() {
+			return rxQueue.isEmpty() && !hasPendingY && txStage == 0 && !activity;
 		}
 
 		@Override
 		public long getAsLong() {
 			if (!sentAddress) {
 				sentAddress = true;
+				activity = true;
 				return address;
 			}
-
-			if (currentOutputPacket != null) {
-				long output = currentOutputPacket.y();
-				currentOutputPacket = null;
-				return output;
+			if (hasPendingY) {
+				hasPendingY = false;
+				activity = true;
+				return pendingY;
 			}
-
-			if (outputBuffer.isEmpty()) {
-				return -1;
+			final Packet packet = rxQueue.poll();
+			if (packet != null) {
+				hasPendingY = true;
+				pendingY = packet.y();
+				activity = true;
+				return packet.x();
 			}
-
-			currentOutputPacket = outputBuffer.poll();
-			return currentOutputPacket.x();
+			// Yield to the next computer once the input queue is empty so no CPU time is wasted spinning
+			yieldedOnEmpty = true;
+			return -1;
 		}
 
 		@Override
-		public void accept(long value) {
-			if (inputBuffer.size() < 2) {
-				inputBuffer.add(Long.valueOf(value));
-			} else {
-				int dest_addr = (int) inputBuffer.poll().longValue();
-				long x = inputBuffer.poll().longValue();
-				network.send(dest_addr, new Packet(x, value));
+		public void accept(final long value) {
+			activity = true;
+			switch (txStage) {
+			case 0 -> {
+				txDest = (int) value;
+				txStage = 1;
+			}
+			case 1 -> {
+				txX = value;
+				txStage = 2;
+			}
+			default -> {
+				txStage = 0;
+				network.send(txDest, new Packet(txX, value));
+			}
 			}
 		}
 	}
 
-	private static record Packet(long x, long y) {
-		//
+	private record Packet(long x, long y) {
 	}
 }

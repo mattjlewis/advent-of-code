@@ -44,13 +44,13 @@ public class Day23 extends Day {
 		final int width = maze[0].length;
 		final int height = maze.length;
 
-		GraphNode<String, Point2D> start = null;
-		GraphNode<String, Point2D> end = null;
-		final Graph<String, Point2D> graph = new Graph<>();
+		GraphNode<Integer, Point2D> start = null;
+		GraphNode<Integer, Point2D> end = null;
+		final Graph<Integer, Point2D> graph = new Graph<>();
 		for (int y = 0; y < height; y++) {
 			for (int x = 0; x < width; x++) {
 				if (maze[y][x] != WALL) {
-					final GraphNode<String, Point2D> node = graph.getOrPut(new Point2D(x, y), Point2D::toString);
+					final GraphNode<Integer, Point2D> node = graph.getOrPut(new Point2D(x, y), p -> p.identity(width));
 					if (y == 0) {
 						start = node;
 					} else if (y == maze.length - 1) {
@@ -82,11 +82,12 @@ public class Day23 extends Day {
 											|| maze[dy][dx] == SLOPE_UP && dy < y // Can only move up to '^' slope
 											|| maze[dy][dx] == SLOPE_DOWN && dy > y // Can only move up to '^' slope
 									) {
-										node.addNeighbour(graph.getOrPut(new Point2D(dx, dy), Point2D::toString), 1);
+										node.addNeighbour(graph.getOrPut(new Point2D(dx, dy), p -> p.identity(width)),
+												1);
 									}
 								}
 							} else {
-								node.addNeighbour(graph.getOrPut(new Point2D(dx, dy), Point2D::toString), 1);
+								node.addNeighbour(graph.getOrPut(new Point2D(dx, dy), p -> p.identity(width)), 1);
 							}
 						}
 					}
@@ -104,7 +105,7 @@ public class Day23 extends Day {
 		return new Maze(maze, graph, start, end);
 	}
 
-	private static record Maze(char[][] grid, Graph<String, Point2D> graph, GraphNode<String, Point2D> start,
-			GraphNode<String, Point2D> end) {
+	private static record Maze(char[][] grid, Graph<Integer, Point2D> graph, GraphNode<Integer, Point2D> start,
+			GraphNode<Integer, Point2D> end) {
 	}
 }

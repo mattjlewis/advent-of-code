@@ -5,7 +5,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.stream.Gatherers;
 import java.util.stream.IntStream;
-import java.util.stream.Stream;
 
 import com.diozero.aoc.Day;
 
@@ -21,16 +20,17 @@ public class Day3 extends Day {
 
 	@Override
 	public String part1(final Path input) throws IOException {
-		return Long.toString(puzzleInput(input).mapToLong(bank -> maxJoltage(bank, 2)).sum());
+		return Long.toString(solve(input, 2));
 	}
 
 	@Override
 	public String part2(final Path input) throws IOException {
-		return Long.toString(puzzleInput(input).mapToLong(bank -> maxJoltage(bank, 12)).sum());
+		return Long.toString(solve(input, 12));
 	}
 
-	private static Stream<int[]> puzzleInput(final Path input) throws IOException {
-		return Files.lines(input).map(s -> s.chars().map(Character::getNumericValue).toArray());
+	private static long solve(final Path input, int numDigits) throws IOException {
+		return Files.lines(input).map(s -> s.chars().map(Character::getNumericValue).toArray())
+				.mapToLong(bank -> maxJoltage(bank, numDigits)).sum();
 	}
 
 	private static final long maxJoltage(int[] bank, int numDigits) {

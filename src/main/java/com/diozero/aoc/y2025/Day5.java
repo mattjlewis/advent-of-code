@@ -29,10 +29,6 @@ public class Day5 extends Day {
 				.filter(l -> contains(ranges, l)).count());
 	}
 
-	private static boolean contains(List<LongRange> ranges, long l) {
-		return ranges.stream().anyMatch(r -> r.contains(l));
-	}
-
 	@Override
 	public String part2(final Path input) throws IOException {
 		final List<LongRange> ranges = Files.lines(input).takeWhile(line -> !line.isEmpty())
@@ -41,5 +37,9 @@ public class Day5 extends Day {
 		LongRange.merge(ranges);
 
 		return Long.toString(ranges.stream().mapToLong(LongRange::length).sum());
+	}
+
+	private static boolean contains(List<LongRange> ranges, long l) {
+		return ranges.stream().anyMatch(r -> r.contains(l));
 	}
 }

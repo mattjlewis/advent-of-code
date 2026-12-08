@@ -103,11 +103,13 @@ public class TextParser {
 
 	public static List<Integer> loadFirstLineAsIntegerList(final Path input) throws IOException {
 		return Files.lines(input).findFirst()
-				.map(l -> l.chars().mapToObj(ch -> Integer.valueOf(charToInt(ch))).toList()).orElseThrow();
+				.map(l -> l.chars().mapToObj(ch -> Integer.valueOf(charToInt(ch))).toList())
+				.orElseThrow();
 	}
 
 	public static int[] loadFirstLineAsIntArray(final Path input) throws IOException {
-		return Files.lines(input).findFirst().map(l -> l.chars().map(ch -> charToInt(ch)).toArray()).orElseThrow();
+		return Files.lines(input).findFirst().map(l -> l.chars().map(ch -> charToInt(ch)).toArray())
+				.orElseThrow();
 	}
 
 	public static int charToInt(int ch) {
@@ -133,7 +135,8 @@ public class TextParser {
 					.toArray(int[][]::new);
 		}
 
-		return Files.lines(input).map(line -> Arrays.stream(line.split("\\s+")).mapToInt(Integer::parseInt).toArray())
+		return Files.lines(input).map(
+				line -> Arrays.stream(line.split("\\s+")).mapToInt(Integer::parseInt).toArray())
 				.toArray(int[][]::new);
 	}
 
@@ -145,8 +148,10 @@ public class TextParser {
 		return lines.map(String::toCharArray).toArray(char[][]::new);
 	}
 
-	public static <R> List<List<R>> loadMatrix(Path input, IntFunction<R> mapper) throws IOException {
-		return Files.lines(input).map(line -> line.chars().mapToObj(i -> mapper.apply(i)).toList()).toList();
+	public static <R> List<List<R>> loadMatrix(Path input, IntFunction<R> mapper)
+			throws IOException {
+		return Files.lines(input).map(line -> line.chars().mapToObj(i -> mapper.apply(i)).toList())
+				.toList();
 	}
 
 	public static int[] loadFirstLineAsCsvIntArray(Path input) throws IOException {
@@ -167,7 +172,8 @@ public class TextParser {
 		return loadFirstLineAsCsvLongArray(input, false);
 	}
 
-	public static long[] loadFirstLineAsCsvLongArray(Path input, boolean sorted) throws IOException {
+	public static long[] loadFirstLineAsCsvLongArray(Path input, boolean sorted)
+			throws IOException {
 		LongStream stream = Arrays.stream(Files.lines(input).findFirst().orElseThrow().split(","))
 				.mapToLong(Long::parseLong);
 		if (sorted) {

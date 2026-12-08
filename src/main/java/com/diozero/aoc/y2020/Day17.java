@@ -3,17 +3,14 @@ package com.diozero.aoc.y2020;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
 
-import org.tinylog.Logger;
-
 import com.diozero.aoc.Day;
-import com.diozero.aoc.geometry.Point3D;
-import com.diozero.aoc.geometry.Point4D;
 import com.diozero.aoc.util.TextParser;
 
 public class Day17 extends Day {
+	private static final int CYCLES = 6;
+
 	public static void main(String[] args) {
 		new Day17().run();
 	}
@@ -25,137 +22,137 @@ public class Day17 extends Day {
 
 	@Override
 	public String part1(final Path input) throws IOException {
-		List<Point3D> cubes = new ArrayList<>();
-		int y = 0;
-		for (String line : Files.readAllLines(input)) {
-			for (int x = 0; x < line.length(); x++) {
-				if (line.charAt(x) == TextParser.SET_CHAR) {
-					cubes.add(new Point3D(x, y, 0));
-				}
-			}
-			y++;
-		}
-
-		int min_x, max_x, min_y, max_y, min_z, max_z;
-		for (int step = 0; step < 6; step++) {
-			min_x = Integer.MAX_VALUE;
-			max_x = Integer.MIN_VALUE;
-			min_y = Integer.MAX_VALUE;
-			max_y = Integer.MIN_VALUE;
-			min_z = Integer.MAX_VALUE;
-			max_z = Integer.MIN_VALUE;
-			for (Point3D cube : cubes) {
-				min_x = Math.min(min_x, cube.x());
-				max_x = Math.max(max_x, cube.x());
-				min_y = Math.min(min_y, cube.y());
-				max_y = Math.max(max_y, cube.y());
-				min_z = Math.min(min_z, cube.z());
-				max_z = Math.max(max_z, cube.z());
-			}
-
-			// All cubes simultaneously change their state according to the following rules:
-			List<Point3D> new_cubes = new ArrayList<>();
-			for (int z = min_z - 1; z <= max_z + 1; z++) {
-				for (y = min_y - 1; y <= max_y + 1; y++) {
-					for (int x = min_x - 1; x <= max_x + 1; x++) {
-						Point3D cube = new Point3D(x, y, z);
-						int active_neighbours = (int) cubes.stream().filter(c -> c.isAdjacentTo(cube)).count();
-						if (cubes.contains(cube)) {
-							/*
-							 * If a cube is active and exactly 2 or 3 of its neighbours are also active, the
-							 * cube remains active. Otherwise, the cube becomes inactive.
-							 */
-							if (active_neighbours == 2 || active_neighbours == 3) {
-								new_cubes.add(cube);
-							}
-						} else if (active_neighbours == 3) {
-							/*
-							 * If a cube is inactive but exactly 3 of its neighbours are active, the cube
-							 * becomes active. Otherwise, the cube remains inactive.
-							 */
-							new_cubes.add(cube);
-						}
-					}
-				}
-			}
-
-			cubes = new_cubes;
-		}
-
-		return Integer.toString(cubes.size());
-
+		return Integer.toString(simulate(input, false));
 	}
 
 	@Override
-	public String part2(Path input) throws IOException {
-		List<Point4D> cubes = new ArrayList<>();
-		int y = 0;
-		for (String line : Files.readAllLines(input)) {
-			for (int x = 0; x < line.length(); x++) {
-				if (line.charAt(x) == TextParser.SET_CHAR) {
-					cubes.add(new Point4D(x, y, 0, 0));
-				}
-			}
-			y++;
+	public String part2(final Path input) throws IOException {
+		return Integer.toString(simulate(input, true));
+	}
+
+	private static int simulate(final Path input, final boolean fourDimensional) throws IOException {
+		final List<String> lines = Files.readAllLines(input);
+		final int height = lines.size();
+		final int width = lines.getFirst().length();
+
+		// Pad by CYCLES + 1 on each expanding side so neighbour scattering never needs bounds checks
+		final int pad = CYCLES + 1;
+		final int sizeX = width + 2 * pad;
+		final int sizeY = height + 2 * pad;
+		final int sizeZ = 1 + 2 * pad;
+		final int sizeW = fourDimensional ? 1 + 2 * pad : 1;
+
+		final int strideY = sizeX;
+		final int strideZ = sizeX * sizeY;
+		final int strideW = strideZ * sizeZ;
+		final int totalSize = strideW * sizeW;
+
+		final int[] neighbourOffsets = buildNeighbourOffsets(strideY, strideZ, strideW, fourDimensional);
+
+		final boolean[] active = new boolean[totalSize];
+		final byte[] counts = new byte[totalSize];
+		int[] activeCells = new int[totalSize];
+		int[] nextActiveCells = new int[totalSize];
+		final int[] touched = new int[totalSize];
+
+		int activeCount = loadInitialActive(lines, pad, fourDimensional ? pad : 0, strideY, strideZ, strideW,
+				active, activeCells);
+
+		for (int cycle = 0; cycle < CYCLES; cycle++) {
+			final int touchedCount = scatterNeighbours(activeCells, activeCount, neighbourOffsets, counts, touched);
+			final int nextCount = collectNextActive(touched, touchedCount, active, counts, nextActiveCells);
+
+			clearActive(activeCells, activeCount, active);
+			setActive(nextActiveCells, nextCount, active);
+
+			final int[] swap = activeCells;
+			activeCells = nextActiveCells;
+			nextActiveCells = swap;
+			activeCount = nextCount;
 		}
 
-		int min_x, max_x, min_y, max_y, min_z, max_z, min_w, max_w;
-		for (int step = 0; step < 6; step++) {
-			min_x = Integer.MAX_VALUE;
-			max_x = Integer.MIN_VALUE;
-			min_y = Integer.MAX_VALUE;
-			max_y = Integer.MIN_VALUE;
-			min_z = Integer.MAX_VALUE;
-			max_z = Integer.MIN_VALUE;
-			min_w = Integer.MAX_VALUE;
-			max_w = Integer.MIN_VALUE;
-			for (Point4D cube : cubes) {
-				min_x = Math.min(min_x, cube.x());
-				max_x = Math.max(max_x, cube.x());
-				min_y = Math.min(min_y, cube.y());
-				max_y = Math.max(max_y, cube.y());
-				min_z = Math.min(min_z, cube.z());
-				max_z = Math.max(max_z, cube.z());
-				min_w = Math.min(min_w, cube.w());
-				max_w = Math.max(max_w, cube.w());
-			}
-			Logger.debug(
-					"min_x: {}, max_x: {}, min_y: {}, max_y: {}, min_z: {}, max_z: {}, min_w: {}, max_w: {}, size: {}",
-					min_x, max_x, min_y, max_y, min_z, max_z, min_w, max_w,
-					(max_x - min_x) * (max_y - min_y) * (max_z - min_z) * (max_w - min_w));
+		return activeCount;
+	}
 
-			// All cubes simultaneously change their state according to the following rules:
-			List<Point4D> new_cubes = new ArrayList<>();
-			for (int w = min_w - 1; w <= max_w + 1; w++) {
-				for (int z = min_z - 1; z <= max_z + 1; z++) {
-					for (y = min_y - 1; y <= max_y + 1; y++) {
-						for (int x = min_x - 1; x <= max_x + 1; x++) {
-							Point4D cube = new Point4D(x, y, z, w);
-							int active_neighbours = (int) cubes.stream().filter(c -> c.isAdjacentTo(cube)).count();
-							if (cubes.contains(cube)) {
-								/*
-								 * If a cube is active and exactly 2 or 3 of its neighbours are also active, the
-								 * cube remains active. Otherwise, the cube becomes inactive.
-								 */
-								if (active_neighbours == 2 || active_neighbours == 3) {
-									new_cubes.add(cube);
-								}
-							} else if (active_neighbours == 3) {
-								/*
-								 * If a cube is inactive but exactly 3 of its neighbours are active, the cube
-								 * becomes active. Otherwise, the cube remains inactive.
-								 */
-								new_cubes.add(cube);
-							}
+	private static int[] buildNeighbourOffsets(final int strideY, final int strideZ, final int strideW,
+			final boolean fourDimensional) {
+		final int minW = fourDimensional ? -1 : 0;
+		final int maxW = fourDimensional ? 1 : 0;
+		final int[] offsets = new int[fourDimensional ? 80 : 26];
+		int index = 0;
+
+		for (int dw = minW; dw <= maxW; dw++) {
+			for (int dz = -1; dz <= 1; dz++) {
+				for (int dy = -1; dy <= 1; dy++) {
+					for (int dx = -1; dx <= 1; dx++) {
+						if (dx == 0 && dy == 0 && dz == 0 && dw == 0) {
+							continue;
 						}
+						offsets[index++] = dx + dy * strideY + dz * strideZ + dw * strideW;
 					}
 				}
 			}
-
-			cubes = new_cubes;
-			Logger.debug("cubes.size(): {}", cubes.size());
 		}
+		return offsets;
+	}
 
-		return Integer.toString(cubes.size());
+	private static int loadInitialActive(final List<String> lines, final int originOffset, final int originW,
+			final int strideY, final int strideZ, final int strideW, final boolean[] active, final int[] activeCells) {
+		final int baseZW = originOffset * strideZ + originW * strideW;
+		int count = 0;
+		for (int y = 0; y < lines.size(); y++) {
+			final String line = lines.get(y);
+			final int rowBase = baseZW + (originOffset + y) * strideY + originOffset;
+			for (int x = 0; x < line.length(); x++) {
+				if (line.charAt(x) == TextParser.SET_CHAR) {
+					final int idx = rowBase + x;
+					active[idx] = true;
+					activeCells[count++] = idx;
+				}
+			}
+		}
+		return count;
+	}
+
+	private static int scatterNeighbours(final int[] activeCells, final int activeCount, final int[] offsets,
+			final byte[] counts, final int[] touched) {
+		int touchedCount = 0;
+		for (int i = 0; i < activeCount; i++) {
+			final int cell = activeCells[i];
+			for (final int offset : offsets) {
+				final int neighbour = cell + offset;
+				// Record each cell once on its first neighbour hit to avoid scanning the full 4D array
+				if (counts[neighbour]++ == 0) {
+					touched[touchedCount++] = neighbour;
+				}
+			}
+		}
+		return touchedCount;
+	}
+
+	private static int collectNextActive(final int[] touched, final int touchedCount, final boolean[] active,
+			final byte[] counts, final int[] nextActiveCells) {
+		int nextCount = 0;
+		for (int i = 0; i < touchedCount; i++) {
+			final int cell = touched[i];
+			final byte count = counts[cell];
+			counts[cell] = 0;
+			if (count == 3 || (count == 2 && active[cell])) {
+				nextActiveCells[nextCount++] = cell;
+			}
+		}
+		return nextCount;
+	}
+
+	private static void clearActive(final int[] cells, final int count, final boolean[] active) {
+		for (int i = 0; i < count; i++) {
+			active[cells[i]] = false;
+		}
+	}
+
+	private static void setActive(final int[] cells, final int count, final boolean[] active) {
+		for (int i = 0; i < count; i++) {
+			active[cells[i]] = true;
+		}
 	}
 }

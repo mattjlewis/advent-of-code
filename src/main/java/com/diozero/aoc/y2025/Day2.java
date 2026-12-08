@@ -19,10 +19,6 @@ public class Day2 extends Day {
 		return "Gift Shop";
 	}
 
-	private static long countInvalidIds(final Path input, ToLongFunction<LongRange> func) throws IOException {
-		return Arrays.stream(Files.readString(input).split(",")).map(LongRange::parse).mapToLong(func).sum();
-	}
-
 	@Override
 	public String part1(final Path input) throws IOException {
 		return Long.toString(countInvalidIds(input, Day2::countPalindromes));
@@ -31,6 +27,10 @@ public class Day2 extends Day {
 	@Override
 	public String part2(final Path input) throws IOException {
 		return Long.toString(countInvalidIds(input, Day2::countRepeats));
+	}
+
+	private static long countInvalidIds(final Path input, ToLongFunction<LongRange> func) throws IOException {
+		return Arrays.stream(Files.readString(input).split(",")).map(LongRange::parse).mapToLong(func).sum();
 	}
 
 	public static long countPalindromes(LongRange range) {
@@ -49,18 +49,18 @@ public class Day2 extends Day {
 	public static long countRepeats(LongRange range) {
 		long repeats = 0;
 
-		for (long n = range.start(); n <= range.end(); n++) {
-			final String sn = Long.toString(n);
-			for (int i = 1; i <= sn.length() / 2; i++) {
-				if (sn.length() % i != 0) {
+		for (long l = range.start(); l <= range.end(); l++) {
+			final String s = Long.toString(l);
+			for (int i = 1; i <= s.length() / 2; i++) {
+				if (s.length() % i != 0) {
 					continue;
 				}
 				int j = 0;
-				while (j < sn.length() && sn.substring(j, j + i).equals(sn.substring(0, i))) {
+				while (j < s.length() && s.substring(j, j + i).equals(s.substring(0, i))) {
 					j += i;
 				}
-				if (j == sn.length()) {
-					repeats += n;
+				if (j == s.length()) {
+					repeats += l;
 					break;
 				}
 			}

@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.stream.Gatherers;
+import java.util.stream.Stream;
 
 import com.diozero.aoc.Day;
 
@@ -21,16 +22,17 @@ public class Day1 extends Day {
 
 	@Override
 	public String part1(final Path input) throws IOException {
-		return Long.toString(Files.lines(input).map(Rotation::create)
-				.gather(Gatherers.scan(() -> INITIAL_POSITION, DialPosition::apply)).filter(DialPosition::atZero)
-				.count());
+		return Long.toString(load(input).filter(DialPosition::atZero).count());
 	}
 
 	@Override
 	public String part2(final Path input) throws IOException {
-		return Integer.toString(Files.lines(input).map(Rotation::create)
-				.gather(Gatherers.scan(() -> INITIAL_POSITION, DialPosition::apply)).mapToInt(DialPosition::clicks)
-				.sum());
+		return Integer.toString(load(input).mapToInt(DialPosition::clicks).sum());
+	}
+
+	private static Stream<DialPosition> load(final Path input) throws IOException {
+		return Files.lines(input).map(Rotation::create)
+				.gather(Gatherers.scan(() -> INITIAL_POSITION, DialPosition::apply));
 	}
 
 	public record Rotation(boolean left, int amount) {

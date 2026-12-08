@@ -16,8 +16,8 @@ public record RectangleLong(Point2DLong topLeft, Point2DLong bottomRight) {
 		Matcher m = TARGET_PATTERN.matcher(line);
 		if (!m.matches()) {
 			Logger.error("line '{}' does not match pattern '{}'!", line, TARGET_PATTERN.pattern());
-			throw new IllegalArgumentException(
-					String.format("line '{}' does not match pattern '{}'!", line, TARGET_PATTERN.pattern()));
+			throw new IllegalArgumentException(String.format(
+					"line '{}' does not match pattern '{}'!", line, TARGET_PATTERN.pattern()));
 		}
 
 		long x1 = Long.parseLong(m.group(1));
