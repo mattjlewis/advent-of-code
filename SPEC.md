@@ -20,3 +20,5 @@ Advent of Code Solver
 ## Standards
 
 1. Adopt [Google Java Style Guide](https://google.github.io/styleguide/javaguide.html), except use lower camel case for local variables
+1. Mark variables and function parameters as final where possible
+1. Always do explicit boxing / unboxing

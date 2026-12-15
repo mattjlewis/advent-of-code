@@ -94,4 +94,15 @@ public class ArrayUtil {
 			array[array.length - i - 1] = tmp;
 		}
 	}
+
+	public static List<Character> flatten(char[][] data) {
+		final List<Character> l = new ArrayList<>();
+		for (int y = 0; y < data.length; y++) {
+			for (int x = 0; x < data[0].length; x++) {
+				l.add(Character.valueOf(data[y][x]));
+			}
+		}
+
+		return l;
+	}
 }

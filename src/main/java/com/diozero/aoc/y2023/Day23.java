@@ -2,7 +2,10 @@ package com.diozero.aoc.y2023;
 
 import java.io.IOException;
 import java.nio.file.Path;
-import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
+
+import org.tinylog.Logger;
 
 import com.diozero.aoc.Day;
 import com.diozero.aoc.algorithm.Graph;
@@ -40,69 +43,112 @@ public class Day23 extends Day {
 	}
 
 	static Maze load(Path input, boolean slipperySlopes) throws IOException {
+		final long start_ms = System.currentTimeMillis();
+
 		final char[][] maze = TextParser.loadCharMatrix(input);
 		final int width = maze[0].length;
 		final int height = maze.length;
+		final int cell_count = width * height;
+		final int[][] next = new int[cell_count][4];
+		final int[] outgoing_count = new int[cell_count];
+		final int[] incoming_count = new int[cell_count];
+		final int[] dx = { 1, -1, 0, 0 };
+		final int[] dy = { 0, 0, -1, 1 };
+		int startId = -1;
+		int endId = -1;
 
-		GraphNode<Integer, Point2D> start = null;
-		GraphNode<Integer, Point2D> end = null;
-		final Graph<Integer, Point2D> graph = new Graph<>();
 		for (int y = 0; y < height; y++) {
 			for (int x = 0; x < width; x++) {
-				if (maze[y][x] != WALL) {
-					final GraphNode<Integer, Point2D> node = graph.getOrPut(new Point2D(x, y), p -> p.identity(width));
-					if (y == 0) {
-						start = node;
-					} else if (y == maze.length - 1) {
-						end = node;
+				if (maze[y][x] == WALL) {
+					continue;
+				}
+
+				final int id = y * width + x;
+				if (y == 0) {
+					startId = id;
+				} else if (y == height - 1) {
+					endId = id;
+				}
+
+				for (int direction = 0; direction < dx.length; direction++) {
+					final int nx = x + dx[direction];
+					final int ny = y + dy[direction];
+					if (nx < 0 || nx >= width || ny < 0 || ny >= height || maze[ny][nx] == WALL) {
+						continue;
+					}
+					if (slipperySlopes && (!allows(maze[y][x], dx[direction], dy[direction])
+							|| !allows(maze[ny][nx], dx[direction], dy[direction]))) {
+						continue;
 					}
 
-					// Find the neighbours
-					for (int dy = Math.max(0, y - 1); dy <= Math.min(height - 1, y + 1); dy++) {
-						for (int dx = Math.max(0, x - 1); dx <= Math.min(width - 1, x + 1); dx++) {
-							// Cannot move diagonally
-							if (dx == x && dy == y || dx != x && dy != y || maze[dy][dx] == WALL) {
-								continue;
-							}
-
-							if (slipperySlopes) {
-								// If currently on GROUND, can move in any non-wall direction
-								if (maze[y][x] == GROUND // Can move in any direction when on ground
-										|| maze[y][x] == SLOPE_RIGHT && dx > x // Must go right when on >
-										|| maze[y][x] == SLOPE_LEFT && dx < x // Must go left when on <
-										|| maze[y][x] == SLOPE_UP && dy < y // Must go up when on ^
-										|| maze[y][x] == SLOPE_DOWN && dy > y // Must go down when on v
-								) {
-									// Cannot move right to '<' slope
-									// Cannot move 'up' to 'v' slope
-									// Cannot move 'down' to '^' slope
-									if (maze[dy][dx] == GROUND //
-											|| maze[dy][dx] == SLOPE_RIGHT && dx > x // Can only move right to '>' slope
-											|| maze[dy][dx] == SLOPE_LEFT && dx < x // Can only move left to '<' slope
-											|| maze[dy][dx] == SLOPE_UP && dy < y // Can only move up to '^' slope
-											|| maze[dy][dx] == SLOPE_DOWN && dy > y // Can only move up to '^' slope
-									) {
-										node.addNeighbour(graph.getOrPut(new Point2D(dx, dy), p -> p.identity(width)),
-												1);
-									}
-								}
-							} else {
-								node.addNeighbour(graph.getOrPut(new Point2D(dx, dy), p -> p.identity(width)), 1);
-							}
-						}
-					}
+					final int neighbourId = ny * width + nx;
+					next[id][outgoing_count[id]++] = neighbourId;
+					incoming_count[neighbourId]++;
 				}
 			}
 		}
 
-		if (start == null || end == null) {
+		if (startId == -1 || endId == -1) {
 			throw new IllegalStateException();
 		}
 
-		// Remove corridors (TBD also remove dead-ends?)
-		graph.reduce(List.of(start.value(), end.value()), false);
+		final Graph<Integer, Point2D> graph = new Graph<>();
+		final Map<Integer, GraphNode<Integer, Point2D>> junctions = new HashMap<>();
+		for (int y = 0; y < height; y++) {
+			for (int x = 0; x < width; x++) {
+				if (maze[y][x] == WALL) {
+					continue;
+				}
+				final int id = y * width + x;
+				final boolean junction = id == startId || id == endId
+						|| (slipperySlopes && (incoming_count[id] != 1 || outgoing_count[id] != 1))
+						|| (!slipperySlopes && outgoing_count[id] != 2);
+				if (junction) {
+					final GraphNode<Integer, Point2D> node = graph.getOrPut(Integer.valueOf(id), new Point2D(x, y));
+					junctions.put(Integer.valueOf(id), node);
+				}
+			}
+		}
+
+		final int[] trace_stamp = new int[cell_count];
+		int stamp = 0;
+		for (GraphNode<Integer, Point2D> source : junctions.values()) {
+			for (int i = 0; i < outgoing_count[source.id().intValue()]; i++) {
+				int previous = source.id().intValue();
+				int cell = next[source.id().intValue()][i];
+				int distance = 1;
+				stamp++;
+				while (!junctions.containsKey(Integer.valueOf(cell)) && trace_stamp[cell] != stamp) {
+					trace_stamp[cell] = stamp;
+					final int following;
+					if (slipperySlopes) {
+						following = next[cell][0];
+					} else {
+						following = next[cell][0] == previous ? next[cell][1] : next[cell][0];
+					}
+					previous = cell;
+					cell = following;
+					distance++;
+				}
+				final GraphNode<Integer, Point2D> destination = junctions.get(Integer.valueOf(cell));
+				if (destination != null) {
+					source.addNeighbour(destination, distance);
+				}
+			}
+		}
+
+		final GraphNode<Integer, Point2D> start = junctions.get(Integer.valueOf(startId));
+		final GraphNode<Integer, Point2D> end = junctions.get(Integer.valueOf(endId));
+
+		final long duration_ms = System.currentTimeMillis() - start_ms;
+		Logger.debug("load took {}ms", Long.valueOf(duration_ms));
 
 		return new Maze(maze, graph, start, end);
+	}
+
+	private static boolean allows(char tile, int dx, int dy) {
+		return tile == GROUND || tile == SLOPE_RIGHT && dx > 0 || tile == SLOPE_LEFT && dx < 0
+				|| tile == SLOPE_UP && dy < 0 || tile == SLOPE_DOWN && dy > 0;
 	}
 
 	private static record Maze(char[][] grid, Graph<Integer, Point2D> graph, GraphNode<Integer, Point2D> start,

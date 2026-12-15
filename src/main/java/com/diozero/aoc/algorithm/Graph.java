@@ -54,10 +54,11 @@ public class Graph<K extends Comparable<K>, V> {
 
 	public void reduce(Collection<V> irreducibleValues, boolean removeDeadEnds) {
 		Logger.debug("Graph size before: " + nodes.size());
+		final Set<V> irreducibleValuesSet = new HashSet<>(irreducibleValues);
 		Iterator<GraphNode<K, V>> it = nodes.values().iterator();
 		while (it.hasNext()) {
 			final GraphNode<K, V> n = it.next();
-			if (irreducibleValues.contains(n.value()) || n.neighbours().size() != 2) {
+			if (irreducibleValuesSet.contains(n.value()) || n.neighbours().size() != 2) {
 				continue;
 			}
 			Logger.debug("Found node with 2 neighbours that can be reduced: {}", n);
@@ -84,8 +85,19 @@ public class Graph<K extends Comparable<K>, V> {
 			replaceNeighbour(n_id, n_to_n1, n_to_n2);
 
 			// Remove this node from the graph if no other node references it
-			if (nodes.values().parallelStream().flatMap(GraphNode::neighboursStream)
-					.noneMatch(neighbour -> neighbour.nodeIdEquals(n_id))) {
+			boolean referenced = false;
+			for (GraphNode<K, V> other : nodes.values()) {
+				for (GraphNode.Neighbour<K, V> neighbour : other.neighbours()) {
+					if (neighbour.nodeIdEquals(n_id)) {
+						referenced = true;
+						break;
+					}
+				}
+				if (referenced) {
+					break;
+				}
+			}
+			if (!referenced) {
 				it.remove();
 			}
 		}
